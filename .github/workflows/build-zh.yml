@@ -1,0 +1,51 @@
+# Fork-only workflow: build the Simplified Chinese installer for personal testing.
+# Lives on the fork's main branch only; NOT part of the upstream PR.
+# Manual dispatch; checks out the translation branch and uploads the NSIS
+# installer as an artifact. No updater signing (local builds need no key).
+name: Build zh-CN installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to build
+        default: feat/zh-cn
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          save-if: false
+
+      - name: Build installer (unsigned, no updater artifacts)
+        run: npx tauri build
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: folder-explorer-zh-cn-setup
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
